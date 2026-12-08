@@ -4,171 +4,127 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bingo The Game Awards</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@800&display=swap" rel="stylesheet">
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin:0; background:#0b0d12; color:#fff; font-family: system-ui, Arial, sans-serif;
          display:flex; flex-direction:column; align-items:center; padding:20px 12px 40px; }
-  h1 { font-size:1.3rem; margin:0 0 4px; }
+  h1 { font-family:"Montserrat", system-ui, Arial, sans-serif; font-weight:800;
+       font-size:1.4rem; text-transform:uppercase; letter-spacing:.02em; margin:0 0 4px; }
   p.sub { margin:0 0 16px; opacity:.7; font-size:.9rem; text-align:center; }
-
-  #card { position:relative; width:100%; max-width:600px; aspect-ratio: 1160 / 1163; overflow:hidden; }
-  #card img#bg { position:absolute; left:0; top:0; width:calc(1174 / 1160 * 100%); height:auto; display:block; }
-  .cell { position:absolute; display:flex; align-items:center; justify-content:center; }
-  .cell textarea { width:100%; height:1.2em; border:none; background:transparent; resize:none; overflow:hidden;
-         text-align:center; color:#111; font:700 20px/1.2 system-ui, Arial, sans-serif;
-         outline:none; padding:0; margin:0; display:block; }
+  #card { position:relative; width:100%; max-width:600px; }
+  #card img { display:block; width:100%; height:auto; }
+  .cell { position:absolute; display:flex; align-items:center; justify-content:center; padding:6px; }
+  .cell textarea { width:100%; height:100%; border:none; background:transparent; resize:none;
+         text-align:center; color:#111; font:700 clamp(12px,3.2vw,19px)/1.2 system-ui, Arial, sans-serif;
+         outline:none; padding:0; display:block; }
   .cell:focus-within { background:rgba(255,140,0,.12); }
   .cell textarea::placeholder { color:#aaa; font-weight:400; }
-
-  #result { display:none; width:100%; max-width:600px; border-radius:8px; }
-  body.done #card { display:none; }
-  body.done #result { display:block; }
-
-  .actions { display:flex; gap:10px; justify-content:center; align-items:center; margin-top:18px; }
-  button, a.btn { padding:12px 32px; font-size:1.05rem; font-weight:700; border:none; border-radius:10px;
-           cursor:pointer; text-decoration:none; font-family:inherit; display:inline-block; }
-  #ready { background:#ff8c1a; color:#111; }
-  #ready:hover { filter:brightness(1.1); }
-  #dl { background:#fff; color:#111; }
-  #edit { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.35); }
-  #edit:hover { background:rgba(255,255,255,.08); }
-  [hidden] { display:none !important; }
+  button { margin-top:18px; padding:12px 32px; font-size:1.05rem; font-weight:700; border:none;
+           border-radius:10px; background:#ff8c1a; color:#111; cursor:pointer; }
+  button:hover { filter:brightness(1.1); }
+  #result { display:none; flex-direction:column; align-items:center; margin-top:24px; width:100%; max-width:600px; }
+  #result img { width:100%; border-radius:8px; }
+  #result .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  a.dl { display:inline-block; margin-top:14px; padding:12px 28px; background:#fff; color:#111;
+         border-radius:10px; font-weight:700; text-decoration:none; }
 </style>
 </head>
 <body>
 <h1>Bingo The Game Awards</h1>
-<p class="sub" id="hint">Preencha os 9 espaços e clique em “Pronto”.</p>
+<p class="sub">Preencha os 9 espaços e clique em “Pronto”.</p>
 
 <div id="card"><img id="bg" src="bingo_TGA.jpg" alt="Cartela de bingo"></div>
-<img id="result" alt="Sua cartela preenchida">
+<button id="ready">Pronto</button>
 
-<div class="actions">
-  <button id="ready" type="button">Pronto</button>
-  <a class="btn" id="dl" download="meu-bingo-tga.png" hidden>Baixar PNG</a>
-  <button id="edit" type="button" hidden>Editar</button>
+<div id="result">
+  <img id="out" alt="Sua cartela preenchida">
+  <div class="row"><a class="dl" id="dl" download="meu-bingo-tga.png">Baixar PNG</a></div>
 </div>
 
 <script>
-// Área útil da imagem (sem a borda preta da direita e de baixo)
-const W = 1160, H = 1163;
+// Medidas da imagem original (px)
+const W = 1174, H = 1182;
 const XS = [0, 387, 775, 1160];   // linhas verticais da grade
 const YS = [295, 585, 879, 1163]; // linhas horizontais da grade
 
-const FONT = 'system-ui, Arial, sans-serif';
-const PAD_X = 36, PAD_Y = 34, MAX_SIZE = 46, MIN_SIZE = 18, LH = 1.2;
-
 const card = document.getElementById('card');
-const bg = document.getElementById('bg');
-const measure = document.createElement('canvas').getContext('2d');
-const cells = [];
+const inputs = [];
 
 for (let r = 0; r < 3; r++) {
   for (let c = 0; c < 3; c++) {
     const x0 = XS[c], x1 = XS[c+1], y0 = YS[r], y1 = YS[r+1];
-    const el = document.createElement('div');
-    el.className = 'cell';
-    el.style.left   = (x0 / W * 100) + '%';
-    el.style.top    = (y0 / H * 100) + '%';
-    el.style.width  = ((x1 - x0) / W * 100) + '%';
-    el.style.height = ((y1 - y0) / H * 100) + '%';
-    el.style.padding = '0 ' + (PAD_X / W * 100) + '%';
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.style.left   = (x0 / W * 100) + '%';
+    cell.style.top    = (y0 / H * 100) + '%';
+    cell.style.width  = ((x1 - x0) / W * 100) + '%';
+    cell.style.height = ((y1 - y0) / H * 100) + '%';
     const ta = document.createElement('textarea');
-    ta.rows = 1; ta.maxLength = 80; ta.placeholder = (r * 3 + c + 1);
-    el.appendChild(ta);
-    card.appendChild(el);
-    const cell = { ta, x0, x1, y0, y1 };
-    cells.push(cell);
-    ta.addEventListener('input', () => layout(cell));
-    ta.addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const next = cells[cells.indexOf(cell) + 1];
-        (next ? next.ta : document.getElementById('ready')).focus();
-      }
-    });
+    ta.placeholder = (r * 3 + c + 1);
+    ta.maxLength = 80;
+    cell.appendChild(ta);
+    card.appendChild(cell);
+    inputs.push({ ta, x0, x1, y0, y1 });
   }
 }
 
-function wrap(text, maxW) {
+function wrap(ctx, text, maxW) {
   const lines = [];
-  let line = '';
-  text.split(/\s+/).filter(Boolean).forEach(word => {
-    const test = line ? line + ' ' + word : word;
-    if (measure.measureText(test).width <= maxW) line = test;
-    else { if (line) lines.push(line); line = word; }
+  text.split('\n').forEach(par => {
+    let line = '';
+    par.split(/\s+/).filter(Boolean).forEach(word => {
+      const test = line ? line + ' ' + word : word;
+      if (ctx.measureText(test).width <= maxW) line = test;
+      else { if (line) lines.push(line); line = word; }
+    });
+    lines.push(line);
   });
-  if (line) lines.push(line);
   return lines;
 }
 
-// Mesmo cálculo na tela e no PNG: maior fonte que cabe no quadrado
-function fit(text, cell) {
-  const maxW = cell.x1 - cell.x0 - PAD_X * 2;
-  const maxH = cell.y1 - cell.y0 - PAD_Y * 2;
-  let size = MAX_SIZE, lines = [text];
-  for (; size >= MIN_SIZE; size -= 2) {
-    measure.font = `700 ${size}px ${FONT}`;
-    lines = wrap(text, maxW);
-    const wide = lines.some(l => measure.measureText(l).width > maxW);
-    if (!wide && lines.length * size * LH <= maxH) break;
-  }
-  return { size: Math.max(size, MIN_SIZE), lines };
-}
-
-function layout(cell) {
-  const scale = card.clientWidth / W;
-  const text = cell.ta.value.trim();
-  const size = text ? fit(text, cell).size : 36;
-  cell.ta.style.fontSize = (size * scale) + 'px';
-  cell.ta.style.height = '0';
-  cell.ta.style.height = cell.ta.scrollHeight + 'px';
-}
-const layoutAll = () => cells.forEach(layout);
-window.addEventListener('resize', layoutAll);
-bg.addEventListener('load', layoutAll);
-layoutAll();
-
-async function render() {
-  if (!bg.complete) await new Promise(res => bg.addEventListener('load', res, { once: true }));
+function draw() {
+  const img = document.getElementById('bg');
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
-  ctx.drawImage(bg, 0, 0, W, H, 0, 0, W, H);
+  ctx.drawImage(img, 0, 0, W, H);
   ctx.fillStyle = '#111';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  cells.forEach(cell => {
-    const text = cell.ta.value.trim();
+  inputs.forEach(({ ta, x0, x1, y0, y1 }) => {
+    const text = ta.value.trim();
     if (!text) return;
-    const { size, lines } = fit(text, cell);
-    measure.font = ctx.font = `700 ${size}px ${FONT}`;
-    const lh = size * LH;
-    const cx = (cell.x0 + cell.x1) / 2;
-    const top = (cell.y0 + cell.y1) / 2 - (lines.length * lh) / 2 + lh / 2;
-    lines.forEach((l, i) => ctx.fillText(l, cx, top + i * lh));
+    const pad = 24, maxW = x1 - x0 - pad * 2, maxH = y1 - y0 - pad * 2;
+    let size = 64, lines;
+    for (; size >= 16; size -= 2) {
+      ctx.font = `700 ${size}px system-ui, Arial, sans-serif`;
+      lines = wrap(ctx, text, maxW);
+      const tooWide = lines.some(l => ctx.measureText(l).width > maxW);
+      if (!tooWide && lines.length * size * 1.2 <= maxH) break;
+    }
+    const lh = size * 1.2;
+    const cy = (y0 + y1) / 2 - ((lines.length - 1) * lh) / 2;
+    const cx = (x0 + x1) / 2;
+    lines.forEach((l, i) => ctx.fillText(l, cx, cy + i * lh));
   });
 
   const url = cv.toDataURL('image/png');
-  document.getElementById('result').src = url;
+  document.getElementById('out').src = url;
   document.getElementById('dl').href = url;
-  setDone(true);
+  const res = document.getElementById('result');
+  res.style.display = 'flex';
+  res.scrollIntoView({ behavior: 'smooth' });
 }
 
-function setDone(done) {
-  document.body.classList.toggle('done', done);
-  document.getElementById('hint').textContent = done
-    ? 'Sua cartela está pronta.'
-    : 'Preencha os 9 espaços e clique em “Pronto”.';
-  document.getElementById('ready').hidden = done;
-  document.getElementById('dl').hidden = !done;
-  document.getElementById('edit').hidden = !done;
-  if (!done) { layoutAll(); cells[0].ta.focus(); }
-}
-
-document.getElementById('ready').addEventListener('click', render);
-document.getElementById('edit').addEventListener('click', () => setDone(false));
+document.getElementById('ready').addEventListener('click', () => {
+  const img = document.getElementById('bg');
+  if (img.complete) draw(); else img.onload = draw;
+});
 </script>
 </body>
 </html>
